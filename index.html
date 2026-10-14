@@ -806,8 +806,7 @@
 
       function renderTable(items, options = {}) {
         const showAuthor = options.showAuthor !== false;
-        const showJiraStatus = options.showJiraStatus === true;
-        const showJiraStatusInCell = options.showJiraStatusInCell === true;
+        const showJiraRisk = options.showJiraRisk === true;
         if (!items.length) return '<p class="status">No pull requests match the filters.</p>';
         const rows = items
           .map((pr) => {
@@ -818,9 +817,6 @@
             const reviewNote = pr.changesRequestedByMe
               ? '<div class="muted">Changes still requested · issue is in Code Review</div>'
               : "";
-            const statusParts = [];
-            if (showJiraStatus && pr.jira?.status) statusParts.push("Jira: " + pr.jira.status);
-            if (showJiraStatus && pr.jira?.risk) statusParts.push("Risk: " + pr.jira.risk);
             const noteParts = [];
             if (pr.mergeProblem) {
               noteParts.push(
@@ -829,15 +825,13 @@
                   "</span>"
               );
             }
-            if (statusParts.length) noteParts.push(escapeHtml(statusParts.join(" · ")));
             const statusNote = noteParts.length ? '<div class="note muted">' + noteParts.join("<span>·</span>") + "</div>" : "";
             const jira = pr.jira;
             let jiraHtml = '<span class="muted">—</span>';
             if (jira?.key) {
-              const statusHtml =
-                showJiraStatusInCell && jira.status
-                  ? '<span class="jira-status">' + escapeHtml(jira.status) + "</span>"
-                  : "";
+              const statusHtml = jira.status
+                ? '<span class="jira-status">' + escapeHtml(jira.status) + "</span>"
+                : "";
               jiraHtml =
                 '<span class="jira-cell"><a href="' +
                 escapeHtml(jira.url) +
@@ -854,6 +848,13 @@
             const priority = jira?.priority
               ? '<span class="priority ' + escapeHtml(String(jira.priority).toLowerCase()) + '">' + escapeHtml(jira.priority) + "</span>"
               : '<span class="muted">—</span>';
+            const riskCell = showJiraRisk
+              ? "<td>" +
+                (jira?.risk
+                  ? '<span class="priority ' + escapeHtml(String(jira.risk).toLowerCase()) + '">' + escapeHtml(jira.risk) + "</span>"
+                  : '<span class="muted">—</span>') +
+                "</td>"
+              : "";
             const due = formatDue(jira?.dueDate);
             const authorCell = showAuthor
               ? "<td class=\"col-author\">" + escapeHtml(pr.author) + "</td>"
@@ -871,7 +872,9 @@
               jiraHtml +
               "</td><td>" +
               priority +
-              '</td><td><span class="due' +
+              "</td>" +
+              riskCell +
+              '<td><span class="due' +
               (due.overdue ? " overdue" : "") +
               '">' +
               escapeHtml(due.text) +
@@ -882,10 +885,13 @@
           })
           .join("");
         const authorHeader = showAuthor ? '<th class="col-author">Author</th>' : "";
+        const riskHeader = showJiraRisk ? "<th>Risk</th>" : "";
         return (
           "<table><thead><tr><th>Repo</th><th>Pull request</th>" +
           authorHeader +
-          "<th>Jira</th><th>Priority</th><th>Due</th><th>Updated</th></tr></thead><tbody>" +
+          "<th>Jira</th><th>Priority</th>" +
+          riskHeader +
+          "<th>Due</th><th>Updated</th></tr></thead><tbody>" +
           rows +
           "</tbody></table>"
         );
@@ -973,8 +979,8 @@
           els.approvedCount.textContent = String(approved.length);
           els.changesCount.textContent = String(needsChanges.length);
           els.authoredCount.textContent = String(authored.length);
-          els.reviewQueue.innerHTML = renderTable(reviewQueue, { showJiraStatusInCell: true });
-          els.approved.innerHTML = renderTable(approved, { showAuthor: false, showJiraStatus: true });
+          els.reviewQueue.innerHTML = renderTable(reviewQueue);
+          els.approved.innerHTML = renderTable(approved, { showAuthor: false, showJiraRisk: true });
           els.needsChanges.innerHTML = renderTable(needsChanges, { showAuthor: false });
           els.authored.innerHTML = renderTable(authored, { showAuthor: false });
           setSettingsOpen(false);
