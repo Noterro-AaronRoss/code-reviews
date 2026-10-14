@@ -141,9 +141,62 @@
       .settings { padding-bottom: 1rem; }
       .settings p { margin: 0 0 0.85rem; color: var(--muted); font-size: 0.92rem; }
       .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem 1rem; }
-      label { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.8rem; font-weight: 600; color: var(--muted); }
+      .field { display: flex; flex-direction: column; gap: 0.3rem; }
+      .field-label { display: flex; align-items: center; gap: 0.35rem; font-size: 0.8rem; font-weight: 600; color: var(--muted); }
+      .tooltip { position: relative; display: inline-flex; }
+      .tooltip-trigger {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 1rem;
+        height: 1rem;
+        padding: 0;
+        border: 1px solid var(--muted);
+        border-radius: 50%;
+        background: transparent;
+        color: var(--muted);
+        font: 700 0.7rem/1 var(--font);
+        cursor: help;
+      }
+      .tooltip-content {
+        position: absolute;
+        z-index: 10;
+        left: 50%;
+        bottom: calc(100% + 0.5rem);
+        width: max-content;
+        max-width: min(22rem, 75vw);
+        padding: 0.55rem 0.65rem;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: var(--surface);
+        color: var(--ink);
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+        font-size: 0.78rem;
+        font-weight: 400;
+        line-height: 1.4;
+        transform: translateX(-50%);
+        visibility: hidden;
+        opacity: 0;
+        pointer-events: none;
+      }
+      .tooltip:hover .tooltip-content,
+      .tooltip:focus-within .tooltip-content { visibility: visible; opacity: 1; }
       input { font: inherit; color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 0.45rem 0.55rem; background: var(--input); }
       .settings-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 0.9rem; align-items: center; }
+      .config-example {
+        margin: 0.85rem 0 0;
+        padding: 0.85rem 1rem;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: var(--input);
+        color: var(--ink);
+        font-family: var(--mono);
+        font-size: 0.82rem;
+        line-height: 1.45;
+        overflow-x: auto;
+        white-space: pre;
+      }
+      .config-example.hidden { display: none; }
       @media (max-width: 720px) {
         .page { padding: 1.25rem 0.85rem 2rem; }
         .grid { grid-template-columns: 1fr; }
@@ -189,16 +242,47 @@
         </div>
         <p>Import <code>config.json</code> once, or fill the fields below. Nothing is sent anywhere except Bitbucket and Jira.</p>
         <div class="grid">
-          <label>Email <input id="email" autocomplete="off" placeholder="you@example.com" /></label>
-          <label>Bitbucket API token <input id="bbToken" type="password" autocomplete="off" /></label>
-          <label>Jira API token <input id="jiraToken" type="password" autocomplete="off" /></label>
+          <div class="field">
+            <label class="field-label" for="email">Email</label>
+            <input id="email" autocomplete="off" placeholder="you@example.com" />
+          </div>
+          <div class="field">
+            <div class="field-label">
+              <label for="bbToken">Bitbucket API token</label>
+              <span class="tooltip">
+                <button type="button" class="tooltip-trigger" aria-label="Bitbucket token permissions">?</button>
+                <span class="tooltip-content" role="tooltip">Required permissions: <code>read:repository:bitbucket</code> and <code>read:pullrequest:bitbucket</code>.</span>
+              </span>
+            </div>
+            <input id="bbToken" type="password" autocomplete="off" />
+          </div>
+          <div class="field">
+            <div class="field-label">
+              <label for="jiraToken">Jira API token</label>
+              <span class="tooltip">
+                <button type="button" class="tooltip-trigger" aria-label="Jira token permissions">?</button>
+                <span class="tooltip-content" role="tooltip">Required classic scopes: <code>read:jira-user</code> and <code>read:jira-work</code>.</span>
+              </span>
+            </div>
+            <input id="jiraToken" type="password" autocomplete="off" />
+          </div>
         </div>
         <div class="settings-actions">
           <button type="button" id="saveBtn" class="btn">Save and load</button>
           <button type="button" id="importBtn" class="btn-secondary">Import config.json</button>
           <input id="importFile" type="file" accept="application/json,.json" hidden />
+          <button type="button" id="exampleBtn" class="btn-secondary" aria-expanded="false" aria-controls="configExample">Example config.json</button>
           <button type="button" id="clearBtn" class="btn-secondary">Forget saved login</button>
         </div>
+        <pre id="configExample" class="config-example hidden"><code>{
+  "email": "you@example.com",
+  "bitbucket": {
+    "apiToken": "your-bitbucket-api-token"
+  },
+  "jira": {
+    "apiToken": "your-jira-api-token"
+  }
+}</code></pre>
       </section>
 
       <section class="panel">
@@ -267,6 +351,8 @@
         saveBtn: document.getElementById("saveBtn"),
         importBtn: document.getElementById("importBtn"),
         importFile: document.getElementById("importFile"),
+        exampleBtn: document.getElementById("exampleBtn"),
+        configExample: document.getElementById("configExample"),
         clearBtn: document.getElementById("clearBtn"),
         reviewQueue: document.getElementById("reviewQueue"),
         approved: document.getElementById("approved"),
@@ -581,14 +667,13 @@
           }));
       }
 
-      function mergeProblem(checks) {
-        const failed = (checks || []).filter(
-          (check) =>
-            check.status === "FAILED" &&
-            check.blocking &&
-            check.type !== "current_user_permission_check" &&
-            check.type !== "pullrequest_state_check"
-        );
+      function mergeProblem(checks, options = {}) {
+        const failed = (checks || []).filter((check) => {
+          if (check.status !== "FAILED" || !check.blocking) return false;
+          if (check.type === "current_user_permission_check" || check.type === "pullrequest_state_check") return false;
+          if (options.excludeApprovals && check.check?.kind === "minimum_approvals") return false;
+          return true;
+        });
         if (!failed.length) return null;
         const labels = {
           minimum_approvals: "Needs more approvals",
@@ -606,7 +691,7 @@
         return [...new Set(reasons)].join(" · ");
       }
 
-      async function attachMergeProblems(cfg, prs) {
+      async function attachMergeProblems(cfg, prs, options) {
         return mapPool(prs, 6, async (pr) => {
           if (!pr.repoFullName || pr.id == null) return pr;
           const [workspace, repo] = pr.repoFullName.split("/");
@@ -622,7 +707,7 @@
               cfg.email,
               cfg.bbToken
             );
-            return { ...pr, mergeProblem: mergeProblem(checks) };
+            return { ...pr, mergeProblem: mergeProblem(checks, options) };
           } catch {
             return pr;
           }
@@ -865,19 +950,21 @@
           const needsChangesRaw = authoredAllRaw.filter((p) => p.changesRequested);
           const approvedRaw = authoredAllRaw.filter((p) => !p.changesRequested && p.allApproved);
           const authoredRaw = authoredAllRaw.filter((p) => !p.changesRequested && !p.allApproved);
-          const [issueMap, approvedWithMerge] = await Promise.all([
+          const [issueMap, approvedWithMerge, authoredWithMerge] = await Promise.all([
             loadJiraIssues(cfg, [
               ...reviewQueueRaw.flatMap((p) => p.issueKeys),
               ...authoredAllRaw.flatMap((p) => p.issueKeys),
             ]),
             attachMergeProblems(cfg, approvedRaw),
+            attachMergeProblems(cfg, authoredRaw, { excludeApprovals: true }),
           ]);
           const reviewQueue = attachJira(reviewQueueRaw, issueMap)
             .filter((pr) => !pr.changesRequestedByMe || isCodeReview(pr.jira))
+            .filter((pr) => !pr.jira || isCodeReview(pr.jira))
             .sort(compareReviews);
           const approved = attachJira(approvedWithMerge, issueMap).sort(compareReviews);
           const needsChanges = attachJira(needsChangesRaw, issueMap).sort(compareReviews);
-          const authored = attachJira(authoredRaw, issueMap).sort(compareReviews);
+          const authored = attachJira(authoredWithMerge, issueMap).sort(compareReviews);
 
           els.subtitle.textContent =
             "Open non-draft PRs for " + (me.displayName || cfg.email) + " · no release branches";
@@ -916,6 +1003,11 @@
       els.refreshBtn.addEventListener("click", () => loadReviews());
       els.saveBtn.addEventListener("click", () => loadReviews());
       els.importBtn.addEventListener("click", () => els.importFile.click());
+      els.exampleBtn.addEventListener("click", () => {
+        const open = els.configExample.classList.toggle("hidden") === false;
+        els.exampleBtn.setAttribute("aria-expanded", String(open));
+        els.exampleBtn.textContent = open ? "Hide example" : "Example config.json";
+      });
       els.importFile.addEventListener("change", async () => {
         const file = els.importFile.files && els.importFile.files[0];
         els.importFile.value = "";
