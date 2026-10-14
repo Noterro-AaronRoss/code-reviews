@@ -1,0 +1,9 @@
+{
+  "email": "you@example.com",
+  "bitbucket": {
+    "apiToken": "your-bitbucket-api-token"
+  },
+  "jira": {
+    "apiToken": "your-jira-api-token"
+  }
+}
