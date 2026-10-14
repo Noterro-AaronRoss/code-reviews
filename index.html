@@ -1,0 +1,954 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Code Reviews</title>
+    <link rel="icon" id="favicon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2016%2016%22%3E%3Ccircle%20cx%3D%228%22%20cy%3D%228%22%20r%3D%227%22%20fill%3D%22%238a8378%22%2F%3E%3C%2Fsvg%3E" />
+    <style>
+      :root {
+        --bg: #f3f1ec;
+        --surface: #fffcf7;
+        --ink: #1c1a17;
+        --muted: #5c564e;
+        --line: #d9d2c5;
+        --accent: #0b5f4b;
+        --accent-ink: #f4fff9;
+        --warn-bg: #f8e8e4;
+        --warn-ink: #7a2e22;
+        --priority-highest: #8b1e1e;
+        --priority-high: #b45309;
+        --priority-medium: #4b5563;
+        --priority-low: #3f6212;
+        --priority-lowest: #64748b;
+        --font: "IBM Plex Sans", "Segoe UI", sans-serif;
+        --mono: "IBM Plex Mono", ui-monospace, monospace;
+        --input: #fff;
+        --warn-line: #e5c4bb;
+      }
+      html[data-theme="dark"] {
+        color-scheme: dark;
+        --bg: #141311;
+        --surface: #211e1a;
+        --ink: #f3eee6;
+        --muted: #b5ada2;
+        --line: #3c362e;
+        --accent: #3dbe9a;
+        --accent-ink: #06241c;
+        --warn-bg: #3a2420;
+        --warn-ink: #f0b4a8;
+        --warn-line: #6a3a32;
+        --priority-highest: #f0a0a0;
+        --priority-high: #f0b46a;
+        --priority-medium: #c5c9d1;
+        --priority-low: #b7d48a;
+        --priority-lowest: #a8b3c4;
+        --input: #171512;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        font-family: var(--font);
+        color: var(--ink);
+        background: var(--bg);
+      }
+      .page { max-width: 1120px; margin: 0 auto; padding: 2rem 1.25rem 3rem; }
+      .header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 1rem; margin-bottom: 1.5rem; }
+      h1 { margin: 0; font-size: 1.75rem; letter-spacing: -0.02em; }
+      .subtitle { margin: 0.35rem 0 0; color: var(--muted); font-size: 0.95rem; }
+      .header-actions { display: flex; align-items: center; gap: 0.75rem; }
+      .meta { color: var(--muted); font-size: 0.85rem; }
+      .btn, .btn-secondary {
+        appearance: none;
+        border-radius: 6px;
+        padding: 0.55rem 0.95rem;
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .btn { border: 1px solid var(--accent); background: var(--accent); color: var(--accent-ink); }
+      .btn-secondary { border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
+      .icon-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 2.25rem;
+        height: 2.25rem;
+        padding: 0;
+      }
+      .icon-btn svg { width: 1.15rem; height: 1.15rem; }
+      html[data-theme="dark"] .icon-moon,
+      html:not([data-theme="dark"]) .icon-sun { display: none; }
+      .btn:hover { filter: brightness(1.05); }
+      .btn:disabled, .btn-secondary:disabled { opacity: 0.55; cursor: wait; }
+      .banner { margin-bottom: 1rem; padding: 0.85rem 1rem; border-radius: 8px; background: var(--warn-bg); color: var(--warn-ink); border: 1px solid var(--warn-line); }
+      .banner.hidden { display: none; }
+      .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 1rem 1rem 0.5rem; margin-bottom: 1.25rem; box-shadow: 0 1px 0 rgba(28, 26, 23, 0.04); }
+      .panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.75rem; padding: 0 0.25rem; }
+      .panel-head h2 { margin: 0; font-size: 1.1rem; }
+      .count { font-family: var(--mono); font-size: 0.85rem; color: var(--muted); }
+      .table-wrap { overflow-x: auto; }
+      .status { padding: 1.25rem 0.25rem 1.5rem; color: var(--muted); }
+      table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+      th, td { text-align: left; padding: 0.7rem 0.55rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+      th { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); font-weight: 600; }
+      tr:last-child td { border-bottom: none; }
+      a { color: var(--accent); text-decoration: none; }
+      a:hover { text-decoration: underline; }
+      .pr-title { font-weight: 600; color: var(--ink); }
+      .pr-title:hover { color: var(--accent); }
+      .repo { font-family: var(--mono); font-size: 0.82rem; white-space: nowrap; }
+      .muted { color: var(--muted); }
+      .priority { font-weight: 600; white-space: nowrap; }
+      .priority.highest { color: var(--priority-highest); }
+      .priority.high { color: var(--priority-high); }
+      .priority.medium { color: var(--priority-medium); }
+      .priority.low { color: var(--priority-low); }
+      .priority.lowest { color: var(--priority-lowest); }
+      .jira-cell { display: flex; flex-direction: column; align-items: flex-start; gap: 0.22rem; }
+      td:has(.jira-status) { width: 1%; white-space: nowrap; }
+      .jira-status {
+        display: inline-block;
+        width: max-content;
+        padding: 0.02rem 0.32rem;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        background: var(--bg);
+        color: var(--muted);
+        font-size: 0.62rem;
+        font-weight: 600;
+        line-height: 1.25;
+        white-space: nowrap;
+      }
+      .due.overdue { color: var(--priority-highest); font-weight: 600; }
+      .note {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 0.35rem;
+        margin-top: 0.2rem;
+      }
+      .merge-warn {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        color: var(--warn-ink);
+        font-weight: 600;
+      }
+      .merge-warn svg { width: 1rem; height: 1rem; flex: none; }
+      .settings.hidden { display: none; }
+      .settings { padding-bottom: 1rem; }
+      .settings p { margin: 0 0 0.85rem; color: var(--muted); font-size: 0.92rem; }
+      .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem 1rem; }
+      label { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.8rem; font-weight: 600; color: var(--muted); }
+      input { font: inherit; color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 0.45rem 0.55rem; background: var(--input); }
+      .settings-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 0.9rem; align-items: center; }
+      @media (max-width: 720px) {
+        .page { padding: 1.25rem 0.85rem 2rem; }
+        .grid { grid-template-columns: 1fr; }
+        .col-author { display: none; }
+      }
+    </style>
+    <script>
+      try {
+        if (localStorage.getItem("code-reviews-theme") === "dark") {
+          document.documentElement.dataset.theme = "dark";
+        }
+      } catch (err) {}
+    </script>
+  </head>
+  <body>
+    <div class="page">
+      <header class="header">
+        <div>
+          <h1>Code Reviews</h1>
+          <p class="subtitle" id="subtitle">Open this file in Chrome. Credentials stay in this browser.</p>
+        </div>
+        <div class="header-actions">
+          <span class="meta" id="fetchedAt"></span>
+          <button type="button" id="themeBtn" class="btn-secondary icon-btn" aria-label="Switch to dark mode">
+            <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 14.5A8.5 8.5 0 1 1 9.5 3 7 7 0 0 0 21 14.5z"></path>
+            </svg>
+            <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="4"></circle>
+              <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"></path>
+            </svg>
+          </button>
+          <button type="button" id="connectionBtn" class="btn-secondary">Connection</button>
+          <button type="button" id="refreshBtn" class="btn">Refresh</button>
+        </div>
+      </header>
+
+      <div id="banner" class="banner hidden" role="alert"></div>
+
+      <section class="panel settings" id="settings">
+        <div class="panel-head">
+          <h2>Connection</h2>
+        </div>
+        <p>Import <code>config.json</code> once, or fill the fields below. Nothing is sent anywhere except Bitbucket and Jira.</p>
+        <div class="grid">
+          <label>Email <input id="email" autocomplete="off" placeholder="you@example.com" /></label>
+          <label>Bitbucket API token <input id="bbToken" type="password" autocomplete="off" /></label>
+          <label>Jira API token <input id="jiraToken" type="password" autocomplete="off" /></label>
+        </div>
+        <div class="settings-actions">
+          <button type="button" id="saveBtn" class="btn">Save and load</button>
+          <button type="button" id="importBtn" class="btn-secondary">Import config.json</button>
+          <input id="importFile" type="file" accept="application/json,.json" hidden />
+          <button type="button" id="clearBtn" class="btn-secondary">Forget saved login</button>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Needs my review</h2>
+          <span class="count" id="reviewCount">—</span>
+        </div>
+        <div id="reviewQueue" class="table-wrap">
+          <p class="status">Save a connection to load pull requests.</p>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h2>My approved PRs</h2>
+          <span class="count" id="approvedCount">—</span>
+        </div>
+        <div id="approved" class="table-wrap">
+          <p class="status">Save a connection to load pull requests.</p>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h2>My PRs that need changing</h2>
+          <span class="count" id="changesCount">—</span>
+        </div>
+        <div id="needsChanges" class="table-wrap">
+          <p class="status">Save a connection to load pull requests.</p>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h2>My open PRs</h2>
+          <span class="count" id="authoredCount">—</span>
+        </div>
+        <div id="authored" class="table-wrap">
+          <p class="status">Save a connection to load pull requests.</p>
+        </div>
+      </section>
+    </div>
+    <script>
+      const STORAGE_KEY = "code-reviews-config";
+      const THEME_KEY = "code-reviews-theme";
+      const ISSUE_KEY_PATTERN = "[A-Z][A-Z0-9]+-\\d+";
+      const JIRA_CLOUD_ID = "c331ddcc-001a-4270-8ab9-fc151b8d2dc8";
+      const BITBUCKET_WORKSPACE = "noterro";
+      const JIRA_BASE_URL = "https://soapvault.atlassian.net";
+      const PRIORITY_RANK = { highest: 0, high: 1, medium: 2, low: 3, lowest: 4 };
+      const REFRESH_INTERVAL_MS = 60 * 60 * 1000;
+      const FAVICON_OK = "#1f9d55";
+      const FAVICON_ERROR = "#d64545";
+
+      let isLoading = false;
+      let refreshTimer = null;
+
+      const els = {
+        subtitle: document.getElementById("subtitle"),
+        fetchedAt: document.getElementById("fetchedAt"),
+        banner: document.getElementById("banner"),
+        refreshBtn: document.getElementById("refreshBtn"),
+        themeBtn: document.getElementById("themeBtn"),
+        connectionBtn: document.getElementById("connectionBtn"),
+        settings: document.getElementById("settings"),
+        saveBtn: document.getElementById("saveBtn"),
+        importBtn: document.getElementById("importBtn"),
+        importFile: document.getElementById("importFile"),
+        clearBtn: document.getElementById("clearBtn"),
+        reviewQueue: document.getElementById("reviewQueue"),
+        approved: document.getElementById("approved"),
+        needsChanges: document.getElementById("needsChanges"),
+        authored: document.getElementById("authored"),
+        reviewCount: document.getElementById("reviewCount"),
+        approvedCount: document.getElementById("approvedCount"),
+        changesCount: document.getElementById("changesCount"),
+        authoredCount: document.getElementById("authoredCount"),
+        email: document.getElementById("email"),
+        bbToken: document.getElementById("bbToken"),
+        jiraToken: document.getElementById("jiraToken"),
+        favicon: document.getElementById("favicon"),
+      };
+
+      function setFavicon(color, count) {
+        let label = "";
+        if (typeof count === "number") {
+          label = count > 99 ? "99+" : String(count);
+        }
+        const fontSize = label.length > 2 ? 5.5 : label.length > 1 ? 7.5 : 10;
+        const text = label
+          ? '<text x="8" y="8.6" text-anchor="middle" dominant-baseline="middle" fill="#ffffff" font-family="Arial, sans-serif" font-weight="700" font-size="' +
+            fontSize +
+            '">' +
+            label +
+            "</text>"
+          : "";
+        const svg =
+          '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="' +
+          color +
+          '"/>' +
+          text +
+          "</svg>";
+        els.favicon.href = "data:image/svg+xml," + encodeURIComponent(svg);
+      }
+
+      function scheduleRefresh() {
+        clearTimeout(refreshTimer);
+        refreshTimer = setTimeout(() => {
+          loadReviews().catch(() => {});
+        }, REFRESH_INTERVAL_MS);
+      }
+
+      function stopRefresh() {
+        clearTimeout(refreshTimer);
+        refreshTimer = null;
+      }
+
+      function setTheme(dark) {
+        document.documentElement.dataset.theme = dark ? "dark" : "";
+        if (!dark) delete document.documentElement.dataset.theme;
+        localStorage.setItem(THEME_KEY, dark ? "dark" : "light");
+        els.themeBtn.setAttribute("aria-label", dark ? "Switch to light mode" : "Switch to dark mode");
+      }
+
+      function setSettingsOpen(open) {
+        els.settings.classList.toggle("hidden", !open);
+        els.connectionBtn.textContent = open ? "Hide connection" : "Connection";
+      }
+
+      function showBanner(message) {
+        if (!message) {
+          els.banner.classList.add("hidden");
+          els.banner.textContent = "";
+          return;
+        }
+        els.banner.textContent = message;
+        els.banner.classList.remove("hidden");
+      }
+
+      function readForm() {
+        return {
+          email: els.email.value.trim(),
+          bbToken: els.bbToken.value.trim(),
+          jiraToken: els.jiraToken.value.trim(),
+        };
+      }
+
+      function fillForm(cfg) {
+        els.email.value = cfg.email || cfg.bbEmail || cfg.jiraEmail || "";
+        els.bbToken.value = cfg.bbToken || "";
+        els.jiraToken.value = cfg.jiraToken || "";
+      }
+
+      function fromImport(raw) {
+        const bb = raw.bitbucket || {};
+        const jira = raw.jira || {};
+        return {
+          email: String(raw.email || bb.email || jira.email || bb.username || "").trim(),
+          bbToken: String(bb.apiToken || bb.appPassword || raw.bitbucketApiToken || "").trim(),
+          jiraToken: String(jira.apiToken || raw.jiraApiToken || "").trim(),
+        };
+      }
+
+      function loadSaved() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          return raw ? JSON.parse(raw) : null;
+        } catch {
+          return null;
+        }
+      }
+
+      function saveConfig(cfg) {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg));
+      }
+
+      function basicAuth(email, token) {
+        return "Basic " + btoa(email + ":" + token);
+      }
+
+      async function apiGet(url, email, token) {
+        const res = await fetch(url, {
+          headers: {
+            Authorization: basicAuth(email, token),
+            Accept: "application/json",
+          },
+        });
+        if (!res.ok) {
+          const body = await res.text().catch(() => "");
+          throw new Error(res.status + " " + url + ": " + body.slice(0, 220));
+        }
+        return res.json();
+      }
+
+      async function fetchAllPages(firstUrl, email, token) {
+        const values = [];
+        let next = firstUrl;
+        while (next) {
+          const page = await apiGet(next, email, token);
+          values.push(...(page.values || []));
+          next = page.next || null;
+        }
+        return values;
+      }
+
+      async function mapPool(items, concurrency, fn) {
+        const results = new Array(items.length);
+        let index = 0;
+        async function worker() {
+          while (index < items.length) {
+            const i = index++;
+            results[i] = await fn(items[i], i);
+          }
+        }
+        const n = Math.min(concurrency, items.length || 1);
+        await Promise.all(Array.from({ length: n }, () => worker()));
+        return results;
+      }
+
+      function isReleaseBranch(pr) {
+        const branch = (pr.source?.branch?.name || "").toLowerCase();
+        return branch.startsWith("release/");
+      }
+
+      function participantApproved(p) {
+        return p?.approved === true || p?.state === "approved";
+      }
+
+      function hasChangesRequested(pr) {
+        return (pr.participants || []).some((p) => p.state === "changes_requested");
+      }
+
+      function changesRequestedBy(pr, accountId) {
+        return (pr.participants || []).some(
+          (p) => p.state === "changes_requested" && p.user?.account_id === accountId
+        );
+      }
+
+      function isCodeReview(jira) {
+        return String(jira?.status || "").trim().toLowerCase() === "code review";
+      }
+
+      function approvedBy(pr, accountId) {
+        return (pr.participants || []).some(
+          (p) => participantApproved(p) && p.user?.account_id === accountId
+        );
+      }
+
+      // Designated reviewers (role REVIEWER): every one must approve.
+      // Otherwise Bitbucket often records approvers as PARTICIPANT only — then any approval counts.
+      function allReviewersApproved(pr) {
+        const participants = pr.participants || [];
+        const reviewers = participants.filter((p) => p.role === "REVIEWER");
+        if (reviewers.length > 0) {
+          return reviewers.every((p) => participantApproved(p));
+        }
+        return participants.some((p) => participantApproved(p));
+      }
+
+      function extractKeys(text, patternSource) {
+        if (!text) return [];
+        const matches = text.match(new RegExp(patternSource, "g")) || [];
+        return [...new Set(matches.map((k) => k.toUpperCase()))];
+      }
+
+      function normalizePr(pr) {
+        const sourceBranch = pr.source?.branch?.name || "";
+        const description = pr.description || "";
+        const title = pr.title || "(untitled)";
+        const keys = [];
+        for (const chunk of [title, sourceBranch, description]) {
+          for (const key of extractKeys(chunk, ISSUE_KEY_PATTERN)) {
+            if (!keys.includes(key)) keys.push(key);
+          }
+        }
+        return {
+          id: pr.id,
+          title,
+          url: pr.links?.html?.href || null,
+          repo: pr.destination?.repository?.name || pr.destination?.repository?.full_name?.split("/").pop() || "unknown",
+          repoFullName: pr.destination?.repository?.full_name || null,
+          author: pr.author?.display_name || pr.author?.nickname || "Unknown",
+          sourceBranch,
+          updatedOn: pr.updated_on || null,
+          issueKeys: keys,
+        };
+      }
+
+      async function listOpen(cfg, accountId, role) {
+        const fields = encodeURIComponent(
+          [
+            "values.full_name",
+            "values.name",
+            "values.slug",
+            "next",
+          ].join(",")
+        );
+        const repos = await fetchAllPages(
+          "https://api.bitbucket.org/2.0/repositories/" + encodeURIComponent(BITBUCKET_WORKSPACE) + "?pagelen=50&fields=" + fields,
+          cfg.email,
+          cfg.bbToken
+        );
+        if (!repos.length) {
+          throw new Error('No repositories found in Bitbucket workspace "' + BITBUCKET_WORKSPACE + '".');
+        }
+
+        const field = role === "AUTHOR" ? "author.account_id" : "reviewers.account_id";
+        const q = encodeURIComponent('state="OPEN" AND ' + field + '="' + accountId + '"');
+        const prFields = encodeURIComponent(
+          [
+            "values.id",
+            "values.title",
+            "values.description",
+            "values.draft",
+            "values.updated_on",
+            "values.links.html.href",
+            "values.author.display_name",
+            "values.author.nickname",
+            "values.source.branch.name",
+            "values.destination.repository.name",
+            "values.destination.repository.full_name",
+            "next",
+          ].join(",")
+        );
+
+        const perRepo = await mapPool(repos, 6, async (repo) => {
+          if (!repo.full_name) return [];
+          const url =
+            "https://api.bitbucket.org/2.0/repositories/" +
+            repo.full_name +
+            "/pullrequests?q=" +
+            q +
+            "&pagelen=50&fields=" +
+            prFields;
+          try {
+            return await fetchAllPages(url, cfg.email, cfg.bbToken);
+          } catch (err) {
+            if (String(err.message).startsWith("403") || String(err.message).startsWith("404")) return [];
+            throw err;
+          }
+        });
+
+        const candidates = perRepo.flat().filter((pr) => pr.draft !== true && !isReleaseBranch(pr));
+        const detailed = await mapPool(candidates, 6, async (pr) => {
+          const fullName = pr.destination?.repository?.full_name;
+          if (!fullName || pr.id == null) return pr;
+          const [workspace, repo] = fullName.split("/");
+          try {
+            const detail = await apiGet(
+              "https://api.bitbucket.org/2.0/repositories/" +
+                encodeURIComponent(workspace) +
+                "/" +
+                encodeURIComponent(repo) +
+                "/pullrequests/" +
+                pr.id +
+                "?fields=id,draft,participants.state,participants.approved,participants.role,participants.user.account_id",
+              cfg.email,
+              cfg.bbToken
+            );
+            return { ...pr, draft: detail.draft ?? pr.draft, participants: detail.participants || [] };
+          } catch {
+            return { ...pr, participants: [] };
+          }
+        });
+
+        return detailed
+          .filter((pr) => pr.draft !== true)
+          .filter((pr) => {
+            if (role !== "REVIEWER") return true;
+            if (approvedBy(pr, accountId)) return false;
+            // Keep PRs I requested changes on so we can show them again when Jira is back in Code Review.
+            if (hasChangesRequested(pr) && !changesRequestedBy(pr, accountId)) return false;
+            return true;
+          })
+          .map((pr) => ({
+            ...normalizePr(pr),
+            changesRequested: hasChangesRequested(pr),
+            changesRequestedByMe: changesRequestedBy(pr, accountId),
+            allApproved: allReviewersApproved(pr),
+          }));
+      }
+
+      function mergeProblem(checks) {
+        const failed = (checks || []).filter(
+          (check) =>
+            check.status === "FAILED" &&
+            check.blocking &&
+            check.type !== "current_user_permission_check" &&
+            check.type !== "pullrequest_state_check"
+        );
+        if (!failed.length) return null;
+        const labels = {
+          minimum_approvals: "Needs more approvals",
+          minimum_successful_builds: "Builds not successful",
+          failed_builds: "A build failed",
+          in_progress_builds: "A build is still running",
+          resolved_tasks: "Unresolved tasks",
+        };
+        const reasons = failed.map((check) => {
+          if (check.type === "git_mergeability_check") {
+            return check.reason === "conflicts" ? "Merge conflict" : "Can't merge";
+          }
+          return labels[check.check?.kind] || "Can't merge";
+        });
+        return [...new Set(reasons)].join(" · ");
+      }
+
+      async function attachMergeProblems(cfg, prs) {
+        return mapPool(prs, 6, async (pr) => {
+          if (!pr.repoFullName || pr.id == null) return pr;
+          const [workspace, repo] = pr.repoFullName.split("/");
+          try {
+            const checks = await fetchAllPages(
+              "https://api.bitbucket.org/2.0/repositories/" +
+                encodeURIComponent(workspace) +
+                "/" +
+                encodeURIComponent(repo) +
+                "/pullrequests/" +
+                pr.id +
+                "/mergeability/checks",
+              cfg.email,
+              cfg.bbToken
+            );
+            return { ...pr, mergeProblem: mergeProblem(checks) };
+          } catch {
+            return pr;
+          }
+        });
+      }
+
+      function jiraRoot() {
+        return "https://api.atlassian.com/ex/jira/" + JIRA_CLOUD_ID;
+      }
+
+      async function loadJiraIssues(cfg, keys) {
+        const unique = [...new Set(keys.filter(Boolean))];
+        const byKey = new Map();
+        if (!unique.length) return byKey;
+        const root = jiraRoot();
+        for (let i = 0; i < unique.length; i += 50) {
+          const chunk = unique.slice(i, i + 50);
+          const jql = "key in (" + chunk.join(",") + ")";
+          const data = await apiGet(
+            root +
+              "/rest/api/3/search/jql?jql=" +
+              encodeURIComponent(jql) +
+              "&maxResults=" +
+              chunk.length +
+              "&fields=summary,priority,duedate,status,customfield_10006",
+            cfg.email,
+            cfg.jiraToken
+          );
+          const issues = data.issues || data.values || [];
+          for (const issue of issues) {
+            byKey.set(issue.key, {
+              key: issue.key,
+              url: JIRA_BASE_URL + "/browse/" + issue.key,
+              summary: issue.fields?.summary || "",
+              priority: issue.fields?.priority?.name || null,
+              dueDate: issue.fields?.duedate || null,
+              status: issue.fields?.status?.name || null,
+              risk: issue.fields?.customfield_10006?.value || null,
+            });
+          }
+        }
+        return byKey;
+      }
+
+      function attachJira(prs, issueMap) {
+        return prs.map((pr) => ({
+          ...pr,
+          jira: pr.issueKeys[0] ? issueMap.get(pr.issueKeys[0]) || null : null,
+        }));
+      }
+
+      function priorityRank(name) {
+        if (!name) return 99;
+        return PRIORITY_RANK[String(name).toLowerCase()] ?? 50;
+      }
+
+      function compareReviews(a, b) {
+        const aDue = a.jira?.dueDate || null;
+        const bDue = b.jira?.dueDate || null;
+        if (aDue && bDue && aDue !== bDue) return aDue < bDue ? -1 : 1;
+        if (aDue && !bDue) return -1;
+        if (!aDue && bDue) return 1;
+        const pr = priorityRank(a.jira?.priority) - priorityRank(b.jira?.priority);
+        if (pr !== 0) return pr;
+        const aUpdated = a.updatedOn || "";
+        const bUpdated = b.updatedOn || "";
+        if (aUpdated === bUpdated) return 0;
+        return aUpdated < bUpdated ? -1 : 1;
+      }
+
+      function formatDate(iso) {
+        if (!iso) return "—";
+        const d = new Date(iso);
+        if (Number.isNaN(d.getTime())) return iso;
+        return d.toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+      }
+
+      function formatDue(dueDate) {
+        if (!dueDate) return { text: "—", overdue: false };
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        const due = new Date(dueDate + "T00:00:00");
+        return {
+          text: due.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }),
+          overdue: due < today,
+        };
+      }
+
+      function escapeHtml(value) {
+        return String(value ?? "")
+          .replaceAll("&", "&amp;")
+          .replaceAll("<", "&lt;")
+          .replaceAll(">", "&gt;")
+          .replaceAll('"', "&quot;");
+      }
+
+      function renderTable(items, options = {}) {
+        const showAuthor = options.showAuthor !== false;
+        const showJiraStatus = options.showJiraStatus === true;
+        const showJiraStatusInCell = options.showJiraStatusInCell === true;
+        if (!items.length) return '<p class="status">No pull requests match the filters.</p>';
+        const rows = items
+          .map((pr) => {
+            const title = escapeHtml(pr.title);
+            const titleHtml = pr.url
+              ? '<a class="pr-title" href="' + escapeHtml(pr.url) + '" target="_blank" rel="noopener">' + title + "</a>"
+              : '<span class="pr-title">' + title + "</span>";
+            const reviewNote = pr.changesRequestedByMe
+              ? '<div class="muted">Changes still requested · issue is in Code Review</div>'
+              : "";
+            const statusParts = [];
+            if (showJiraStatus && pr.jira?.status) statusParts.push("Jira: " + pr.jira.status);
+            if (showJiraStatus && pr.jira?.risk) statusParts.push("Risk: " + pr.jira.risk);
+            const noteParts = [];
+            if (pr.mergeProblem) {
+              noteParts.push(
+                '<span class="merge-warn"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 1.4 15.2 14H.8L8 1.4zm0 4.3a.65.65 0 0 0-.64.72l.28 3.15a.36.36 0 0 0 .72 0l.28-3.15A.65.65 0 0 0 8 5.7zm0 6.5a.72.72 0 1 0 0-1.44.72.72 0 0 0 0 1.44z"/></svg>' +
+                  escapeHtml(pr.mergeProblem) +
+                  "</span>"
+              );
+            }
+            if (statusParts.length) noteParts.push(escapeHtml(statusParts.join(" · ")));
+            const statusNote = noteParts.length ? '<div class="note muted">' + noteParts.join("<span>·</span>") + "</div>" : "";
+            const jira = pr.jira;
+            let jiraHtml = '<span class="muted">—</span>';
+            if (jira?.key) {
+              const statusHtml =
+                showJiraStatusInCell && jira.status
+                  ? '<span class="jira-status">' + escapeHtml(jira.status) + "</span>"
+                  : "";
+              jiraHtml =
+                '<span class="jira-cell"><a href="' +
+                escapeHtml(jira.url) +
+                '" target="_blank" rel="noopener" title="' +
+                escapeHtml(jira.summary) +
+                '">' +
+                escapeHtml(jira.key) +
+                "</a>" +
+                statusHtml +
+                "</span>";
+            } else if (pr.issueKeys?.length) {
+              jiraHtml = '<span class="muted">' + escapeHtml(pr.issueKeys[0]) + "</span>";
+            }
+            const priority = jira?.priority
+              ? '<span class="priority ' + escapeHtml(String(jira.priority).toLowerCase()) + '">' + escapeHtml(jira.priority) + "</span>"
+              : '<span class="muted">—</span>';
+            const due = formatDue(jira?.dueDate);
+            const authorCell = showAuthor
+              ? "<td class=\"col-author\">" + escapeHtml(pr.author) + "</td>"
+              : "";
+            return (
+              "<tr><td class=\"repo\">" +
+              escapeHtml(pr.repo) +
+              "</td><td>" +
+              titleHtml +
+              reviewNote +
+              statusNote +
+              "</td>" +
+              authorCell +
+              "<td>" +
+              jiraHtml +
+              "</td><td>" +
+              priority +
+              '</td><td><span class="due' +
+              (due.overdue ? " overdue" : "") +
+              '">' +
+              escapeHtml(due.text) +
+              '</span></td><td class="muted">' +
+              escapeHtml(formatDate(pr.updatedOn)) +
+              "</td></tr>"
+            );
+          })
+          .join("");
+        const authorHeader = showAuthor ? '<th class="col-author">Author</th>' : "";
+        return (
+          "<table><thead><tr><th>Repo</th><th>Pull request</th>" +
+          authorHeader +
+          "<th>Jira</th><th>Priority</th><th>Due</th><th>Updated</th></tr></thead><tbody>" +
+          rows +
+          "</tbody></table>"
+        );
+      }
+
+      function requireConfig(cfg) {
+        const missing = [];
+        if (!cfg.email) missing.push("Email");
+        if (!cfg.bbToken) missing.push("Bitbucket API token");
+        if (!cfg.jiraToken) missing.push("Jira API token");
+        if (missing.length) throw new Error("Missing " + missing.join(", ") + ".");
+      }
+
+      function setLoading() {
+        for (const el of [els.reviewQueue, els.approved, els.needsChanges, els.authored]) {
+          el.innerHTML = '<p class="status">Loading…</p>';
+        }
+      }
+
+      function setFailed() {
+        for (const el of [els.reviewQueue, els.approved, els.needsChanges, els.authored]) {
+          el.innerHTML = '<p class="status">Failed to load.</p>';
+        }
+        for (const el of [els.reviewCount, els.approvedCount, els.changesCount, els.authoredCount]) {
+          el.textContent = "—";
+        }
+      }
+
+      function setIdle() {
+        for (const el of [els.reviewQueue, els.approved, els.needsChanges, els.authored]) {
+          el.innerHTML = '<p class="status">Save a connection to load pull requests.</p>';
+        }
+        for (const el of [els.reviewCount, els.approvedCount, els.changesCount, els.authoredCount]) {
+          el.textContent = "—";
+        }
+      }
+
+      async function loadReviews() {
+        if (isLoading) return;
+        const cfg = readForm();
+        try {
+          requireConfig(cfg);
+        } catch (err) {
+          setFavicon(FAVICON_ERROR);
+          throw err;
+        }
+        isLoading = true;
+        saveConfig(cfg);
+        showBanner("");
+        els.refreshBtn.disabled = true;
+        els.saveBtn.disabled = true;
+        setLoading();
+
+        try {
+          const me = await apiGet(jiraRoot() + "/rest/api/3/myself", cfg.email, cfg.jiraToken);
+          if (!me.accountId) throw new Error("Jira did not return an account id.");
+
+          const [reviewQueueRaw, authoredAllRaw] = await Promise.all([
+            listOpen(cfg, me.accountId, "REVIEWER"),
+            listOpen(cfg, me.accountId, "AUTHOR"),
+          ]);
+          const needsChangesRaw = authoredAllRaw.filter((p) => p.changesRequested);
+          const approvedRaw = authoredAllRaw.filter((p) => !p.changesRequested && p.allApproved);
+          const authoredRaw = authoredAllRaw.filter((p) => !p.changesRequested && !p.allApproved);
+          const [issueMap, approvedWithMerge] = await Promise.all([
+            loadJiraIssues(cfg, [
+              ...reviewQueueRaw.flatMap((p) => p.issueKeys),
+              ...authoredAllRaw.flatMap((p) => p.issueKeys),
+            ]),
+            attachMergeProblems(cfg, approvedRaw),
+          ]);
+          const reviewQueue = attachJira(reviewQueueRaw, issueMap)
+            .filter((pr) => !pr.changesRequestedByMe || isCodeReview(pr.jira))
+            .sort(compareReviews);
+          const approved = attachJira(approvedWithMerge, issueMap).sort(compareReviews);
+          const needsChanges = attachJira(needsChangesRaw, issueMap).sort(compareReviews);
+          const authored = attachJira(authoredRaw, issueMap).sort(compareReviews);
+
+          els.subtitle.textContent =
+            "Open non-draft PRs for " + (me.displayName || cfg.email) + " · no release branches";
+          els.fetchedAt.textContent = "Updated " + formatDate(new Date().toISOString());
+          els.reviewCount.textContent = String(reviewQueue.length);
+          els.approvedCount.textContent = String(approved.length);
+          els.changesCount.textContent = String(needsChanges.length);
+          els.authoredCount.textContent = String(authored.length);
+          els.reviewQueue.innerHTML = renderTable(reviewQueue, { showJiraStatusInCell: true });
+          els.approved.innerHTML = renderTable(approved, { showAuthor: false, showJiraStatus: true });
+          els.needsChanges.innerHTML = renderTable(needsChanges, { showAuthor: false });
+          els.authored.innerHTML = renderTable(authored, { showAuthor: false });
+          setSettingsOpen(false);
+          setFavicon(FAVICON_OK, reviewQueue.length);
+        } catch (err) {
+          const message = err.message || "Failed to load reviews";
+          showBanner(message);
+          els.subtitle.textContent = "Could not load pull requests";
+          setFailed();
+          setSettingsOpen(true);
+          setFavicon(FAVICON_ERROR);
+        } finally {
+          isLoading = false;
+          els.refreshBtn.disabled = false;
+          els.saveBtn.disabled = false;
+          scheduleRefresh();
+        }
+      }
+
+      els.themeBtn.addEventListener("click", () => {
+        setTheme(document.documentElement.dataset.theme !== "dark");
+      });
+      els.connectionBtn.addEventListener("click", () => {
+        setSettingsOpen(els.settings.classList.contains("hidden"));
+      });
+      els.refreshBtn.addEventListener("click", () => loadReviews());
+      els.saveBtn.addEventListener("click", () => loadReviews());
+      els.importBtn.addEventListener("click", () => els.importFile.click());
+      els.importFile.addEventListener("change", async () => {
+        const file = els.importFile.files && els.importFile.files[0];
+        els.importFile.value = "";
+        if (!file) return;
+        try {
+          const raw = JSON.parse(await file.text());
+          fillForm(fromImport(raw));
+          await loadReviews();
+        } catch (err) {
+          showBanner(err.message || "Could not import that file.");
+        }
+      });
+      els.clearBtn.addEventListener("click", () => {
+        localStorage.removeItem(STORAGE_KEY);
+        stopRefresh();
+        setFavicon(FAVICON_ERROR);
+        fillForm({});
+        els.subtitle.textContent = "Saved login cleared.";
+        els.fetchedAt.textContent = "";
+        setIdle();
+        setSettingsOpen(true);
+      });
+
+      setTheme(document.documentElement.dataset.theme === "dark");
+
+      const saved = loadSaved();
+      if (saved) {
+        fillForm(saved);
+        setSettingsOpen(false);
+        loadReviews();
+      } else {
+        setSettingsOpen(true);
+      }
+    </script>
+  </body>
+</html>
