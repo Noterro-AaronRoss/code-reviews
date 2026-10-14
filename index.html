@@ -4,6 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Code Reviews</title>
+    <link rel="icon" id="favicon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2016%2016%22%3E%3Ccircle%20cx%3D%228%22%20cy%3D%228%22%20r%3D%227%22%20fill%3D%22%238a8378%22%2F%3E%3C%2Fsvg%3E" />
     <style>
       :root {
         --bg: #f3f1ec;
@@ -105,6 +106,21 @@
       .priority.medium { color: var(--priority-medium); }
       .priority.low { color: var(--priority-low); }
       .priority.lowest { color: var(--priority-lowest); }
+      .jira-cell { display: flex; flex-direction: column; align-items: flex-start; gap: 0.22rem; }
+      td:has(.jira-status) { width: 1%; white-space: nowrap; }
+      .jira-status {
+        display: inline-block;
+        width: max-content;
+        padding: 0.02rem 0.32rem;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        background: var(--bg);
+        color: var(--muted);
+        font-size: 0.62rem;
+        font-weight: 600;
+        line-height: 1.25;
+        white-space: nowrap;
+      }
       .due.overdue { color: var(--priority-highest); font-weight: 600; }
       .note {
         display: flex;
@@ -317,6 +333,12 @@
       const BITBUCKET_WORKSPACE = "noterro";
       const JIRA_BASE_URL = "https://soapvault.atlassian.net";
       const PRIORITY_RANK = { highest: 0, high: 1, medium: 2, low: 3, lowest: 4 };
+      const REFRESH_INTERVAL_MS = 60 * 60 * 1000;
+      const FAVICON_OK = "#1f9d55";
+      const FAVICON_ERROR = "#d64545";
+
+      let isLoading = false;
+      let refreshTimer = null;
 
       const els = {
         subtitle: document.getElementById("subtitle"),
@@ -343,7 +365,42 @@
         email: document.getElementById("email"),
         bbToken: document.getElementById("bbToken"),
         jiraToken: document.getElementById("jiraToken"),
+        favicon: document.getElementById("favicon"),
       };
+
+      function setFavicon(color, count) {
+        let label = "";
+        if (typeof count === "number") {
+          label = count > 99 ? "99+" : String(count);
+        }
+        const fontSize = label.length > 2 ? 5.5 : label.length > 1 ? 7.5 : 10;
+        const text = label
+          ? '<text x="8" y="8.6" text-anchor="middle" dominant-baseline="middle" fill="#ffffff" font-family="Arial, sans-serif" font-weight="700" font-size="' +
+            fontSize +
+            '">' +
+            label +
+            "</text>"
+          : "";
+        const svg =
+          '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="' +
+          color +
+          '"/>' +
+          text +
+          "</svg>";
+        els.favicon.href = "data:image/svg+xml," + encodeURIComponent(svg);
+      }
+
+      function scheduleRefresh() {
+        clearTimeout(refreshTimer);
+        refreshTimer = setTimeout(() => {
+          loadReviews().catch(() => {});
+        }, REFRESH_INTERVAL_MS);
+      }
+
+      function stopRefresh() {
+        clearTimeout(refreshTimer);
+        refreshTimer = null;
+      }
 
       function setTheme(dark) {
         document.documentElement.dataset.theme = dark ? "dark" : "";
@@ -750,6 +807,7 @@
       function renderTable(items, options = {}) {
         const showAuthor = options.showAuthor !== false;
         const showJiraStatus = options.showJiraStatus === true;
+        const showJiraStatusInCell = options.showJiraStatusInCell === true;
         if (!items.length) return '<p class="status">No pull requests match the filters.</p>';
         const rows = items
           .map((pr) => {
@@ -776,14 +834,20 @@
             const jira = pr.jira;
             let jiraHtml = '<span class="muted">—</span>';
             if (jira?.key) {
+              const statusHtml =
+                showJiraStatusInCell && jira.status
+                  ? '<span class="jira-status">' + escapeHtml(jira.status) + "</span>"
+                  : "";
               jiraHtml =
-                '<a href="' +
+                '<span class="jira-cell"><a href="' +
                 escapeHtml(jira.url) +
                 '" target="_blank" rel="noopener" title="' +
                 escapeHtml(jira.summary) +
                 '">' +
                 escapeHtml(jira.key) +
-                "</a>";
+                "</a>" +
+                statusHtml +
+                "</span>";
             } else if (pr.issueKeys?.length) {
               jiraHtml = '<span class="muted">' + escapeHtml(pr.issueKeys[0]) + "</span>";
             }
@@ -860,8 +924,15 @@
       }
 
       async function loadReviews() {
+        if (isLoading) return;
         const cfg = readForm();
-        requireConfig(cfg);
+        try {
+          requireConfig(cfg);
+        } catch (err) {
+          setFavicon(FAVICON_ERROR);
+          throw err;
+        }
+        isLoading = true;
         saveConfig(cfg);
         showBanner("");
         els.refreshBtn.disabled = true;
@@ -902,20 +973,24 @@
           els.approvedCount.textContent = String(approved.length);
           els.changesCount.textContent = String(needsChanges.length);
           els.authoredCount.textContent = String(authored.length);
-          els.reviewQueue.innerHTML = renderTable(reviewQueue);
+          els.reviewQueue.innerHTML = renderTable(reviewQueue, { showJiraStatusInCell: true });
           els.approved.innerHTML = renderTable(approved, { showAuthor: false, showJiraStatus: true });
           els.needsChanges.innerHTML = renderTable(needsChanges, { showAuthor: false });
           els.authored.innerHTML = renderTable(authored, { showAuthor: false });
           setSettingsOpen(false);
+          setFavicon(FAVICON_OK, reviewQueue.length);
         } catch (err) {
           const message = err.message || "Failed to load reviews";
           showBanner(message);
           els.subtitle.textContent = "Could not load pull requests";
           setFailed();
           setSettingsOpen(true);
+          setFavicon(FAVICON_ERROR);
         } finally {
+          isLoading = false;
           els.refreshBtn.disabled = false;
           els.saveBtn.disabled = false;
+          scheduleRefresh();
         }
       }
 
@@ -947,6 +1022,8 @@
       });
       els.clearBtn.addEventListener("click", () => {
         localStorage.removeItem(STORAGE_KEY);
+        stopRefresh();
+        setFavicon(FAVICON_ERROR);
         fillForm({});
         els.subtitle.textContent = "Saved login cleared.";
         els.fetchedAt.textContent = "";
