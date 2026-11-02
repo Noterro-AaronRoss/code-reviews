@@ -523,8 +523,20 @@
         );
       }
 
+      function jiraStatusIs(jira, status) {
+        return String(jira?.status || "").trim().toLowerCase() === status;
+      }
+
       function isCodeReview(jira) {
-        return String(jira?.status || "").trim().toLowerCase() === "code review";
+        return jiraStatusIs(jira, "code review");
+      }
+
+      function isQaReview(jira) {
+        return jiraStatusIs(jira, "qa review");
+      }
+
+      function isQaResolution(jira) {
+        return jiraStatusIs(jira, "qa resolution");
       }
 
       function approvedBy(pr, accountId) {
@@ -968,8 +980,14 @@
             .filter((pr) => !pr.changesRequestedByMe || isCodeReview(pr.jira))
             .filter((pr) => !pr.jira || isCodeReview(pr.jira))
             .sort(compareReviews);
-          const approved = attachJira(approvedWithMerge, issueMap).sort(compareReviews);
-          const needsChanges = attachJira(needsChangesRaw, issueMap).sort(compareReviews);
+          const approvedAttached = attachJira(approvedWithMerge, issueMap);
+          // QA Review is done for this list. QA Resolution still needs the author.
+          const approved = approvedAttached
+            .filter((pr) => !isQaReview(pr.jira) && !isQaResolution(pr.jira))
+            .sort(compareReviews);
+          const needsChanges = attachJira(needsChangesRaw, issueMap)
+            .concat(approvedAttached.filter((pr) => isQaResolution(pr.jira)))
+            .sort(compareReviews);
           const authored = attachJira(authoredWithMerge, issueMap).sort(compareReviews);
 
           els.subtitle.textContent =
